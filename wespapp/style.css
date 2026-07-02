@@ -55,6 +55,21 @@ body {
 }
 .choice-row.selected { background: #eef6ec; border-radius: 6px; }
 
+.radio-row { cursor: pointer; }
+.radio-row input[type=radio], .radio-row input[type=checkbox] { margin-top: 3px; flex: none; }
+.radio-row span { flex: 1; font-size: 13.5px; line-height: 1.35; }
+
+.binary-row { display: flex; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
+.seg-btn {
+  flex: 1; min-width: 84px; background: #fff; border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; font-size: 13px; cursor: pointer;
+}
+.seg-btn.active { background: var(--green); color: #fff; border-color: var(--green); }
+
+.choice-row select { padding: 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; max-width: 220px; }
+.coded-total { margin-top: 8px; padding-top: 8px; border-top: 1px solid #f0f0ec; }
+.coded-total.warn { color: var(--amber); font-weight: 600; }
+
 .stress-row { margin-bottom: 14px; }
 .stress-row .qlabel { font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
 .opt { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; font-size: 13px; }

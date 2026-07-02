@@ -122,6 +122,34 @@ async function refreshSiteList() {
   });
 }
 
+// ---------- Group type classification ----------
+// Heuristic only — decides which control renders for a question group.
+// Never changes which cell address holds which value, so it cannot affect scoring.
+function isBinaryGroupText(text) {
+  const hasYes1 = /(?:\byes\b|\btrue\b)\s*=\s*1|\b1\s*=\s*(?:yes|true)\b/i.test(text);
+  const hasNo0 = /(?:\bno\b|\bfalse\b)\s*=\s*0|\b0\s*=\s*(?:no|false)\b/i.test(text);
+  return hasYes1 && hasNo0;
+}
+function classifyGroup(g) {
+  if (g.id === 'F3') return 'coded';
+  const choiceText = g.choices.map(c => c.label || '').join(' ');
+  const text = (g.instructions || '') + ' ' + (g.name || '') + ' ' + choiceText;
+  const n = g.choices.length;
+  if (n <= 1) return isBinaryGroupText(text) ? 'binary' : 'numeric';
+  if (/\bmark all\b|\bselect all\b|\bcheck all\b/i.test(text)) return 'checkbox';
+  return 'radio';
+}
+const CODED_MIDPOINT = { 0: 0, 1: 2.5, 2: 15, 3: 37.5, 4: 62.5, 5: 85, 6: 97.5 };
+function parseCodedLegend(instructions) {
+  const legend = {};
+  const m = (instructions || '').match(/\(([^)]*if[^)]*)\)/i);
+  const src = m ? m[1] : (instructions || '');
+  const re = /(\d+)\s+if\s+([^,]+?)(?=,\s*\d+\s+if|$)/gi;
+  let mm;
+  while ((mm = re.exec(src))) legend[mm[1]] = mm[2].trim();
+  return legend;
+}
+
 // ---------- Generic OF/F form rendering ----------
 function renderFormSection(sheet, groups) {
   const el = document.createElement('div');
@@ -137,37 +165,162 @@ function renderFormSection(sheet, groups) {
   });
   el.appendChild(nav);
 
-  groups.forEach(g => {
+  groups.forEach((g, gi) => {
     const card = document.createElement('div');
     card.className = 'card';
     card.id = 'grp_' + sheet + '_' + g.id;
-    const answeredCount = g.choices.filter(c => num(ans(sheet, c.addr)) !== 0).length;
     card.innerHTML = `<h3><span class="idtag">${g.id}</span>${escapeHtml(g.name || '')}</h3>` +
       (g.instructions ? `<div class="instructions">${escapeHtml(g.instructions)}</div>` : '');
-    g.choices.forEach(c => {
-      const row = document.createElement('div');
-      row.className = 'choice-row';
-      const val = ans(sheet, c.addr);
-      if (num(val) !== 0) row.classList.add('selected');
-      row.innerHTML = `<label>${escapeHtml(c.label || '')}</label>`;
-      const input = document.createElement('input');
-      input.type = 'number'; input.step = 'any';
-      input.value = (val === undefined || val === null) ? 0 : val;
-      input.addEventListener('input', () => {
-        setAns(sheet, c.addr, input.value === '' ? 0 : parseFloat(input.value));
-        row.classList.toggle('selected', num(input.value) !== 0);
-        nav.querySelector(`button:nth-child(${groups.indexOf(g) + 1})`)?.classList.toggle('answered', true);
-      });
-      row.appendChild(input);
-      card.appendChild(row);
-    });
-    if (answeredCount > 0) {
-      const navBtn = nav.children[groups.indexOf(g)];
-      if (navBtn) navBtn.classList.add('answered');
+
+    const navBtn = nav.children[gi];
+    const markAnswered = () => { if (navBtn) navBtn.classList.add('answered'); };
+    const type = classifyGroup(g);
+
+    if (type === 'radio') {
+      renderRadioGroup(sheet, g, card, markAnswered);
+    } else if (type === 'checkbox') {
+      renderCheckboxGroup(sheet, g, card, markAnswered);
+    } else if (type === 'binary') {
+      renderBinaryGroup(sheet, g, card, markAnswered);
+    } else if (type === 'coded') {
+      renderCodedGroup(sheet, g, card, markAnswered);
+    } else {
+      renderNumericGroup(sheet, g, card, markAnswered);
     }
+
+    const anyAnswered = g.choices.some(c => {
+      const v = ans(sheet, c.addr);
+      return v !== undefined && v !== null && v !== '' && num(v) !== 0;
+    });
+    if (anyAnswered) markAnswered();
     el.appendChild(card);
   });
   return el;
+}
+
+function renderNumericGroup(sheet, g, card, markAnswered) {
+  g.choices.forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'choice-row';
+    const val = ans(sheet, c.addr);
+    if (num(val) !== 0) row.classList.add('selected');
+    row.innerHTML = `<label>${escapeHtml(c.label || '')}</label>`;
+    const input = document.createElement('input');
+    input.type = 'number'; input.step = 'any';
+    input.value = (val === undefined || val === null) ? '' : val;
+    input.addEventListener('input', () => {
+      setAns(sheet, c.addr, input.value === '' ? '' : parseFloat(input.value));
+      row.classList.toggle('selected', num(input.value) !== 0);
+      markAnswered();
+    });
+    row.appendChild(input);
+    card.appendChild(row);
+  });
+}
+
+function renderRadioGroup(sheet, g, card, markAnswered) {
+  const name = 'radio_' + sheet + '_' + g.id;
+  g.choices.forEach(c => {
+    const row = document.createElement('label');
+    row.className = 'choice-row radio-row';
+    const val = ans(sheet, c.addr);
+    const selected = num(val) !== 0;
+    if (selected) row.classList.add('selected');
+    const input = document.createElement('input');
+    input.type = 'radio'; input.name = name; input.checked = selected;
+    input.addEventListener('change', () => {
+      g.choices.forEach(cc => setAns(sheet, cc.addr, cc.addr === c.addr ? 1 : 0));
+      card.querySelectorAll('.radio-row').forEach(r => r.classList.remove('selected'));
+      row.classList.add('selected');
+      markAnswered();
+    });
+    row.appendChild(input);
+    const span = document.createElement('span');
+    span.textContent = c.label || '';
+    row.appendChild(span);
+    card.appendChild(row);
+  });
+}
+
+function renderCheckboxGroup(sheet, g, card, markAnswered) {
+  g.choices.forEach(c => {
+    const row = document.createElement('label');
+    row.className = 'choice-row radio-row';
+    const val = ans(sheet, c.addr);
+    const checked = num(val) !== 0;
+    if (checked) row.classList.add('selected');
+    const input = document.createElement('input');
+    input.type = 'checkbox'; input.checked = checked;
+    input.addEventListener('change', () => {
+      setAns(sheet, c.addr, input.checked ? 1 : 0);
+      row.classList.toggle('selected', input.checked);
+      markAnswered();
+    });
+    row.appendChild(input);
+    const span = document.createElement('span');
+    span.textContent = c.label || '';
+    row.appendChild(span);
+    card.appendChild(row);
+  });
+}
+
+function renderBinaryGroup(sheet, g, card, markAnswered) {
+  const c = g.choices[0];
+  const wrap = document.createElement('div');
+  wrap.className = 'binary-row';
+  const val = ans(sheet, c.addr);
+  const state = (val === '' || val === undefined || val === null) ? '' : (num(val) !== 0 ? 'yes' : 'no');
+  [['yes', 'Yes', 1], ['no', 'No', 0], ['', 'Unknown / N/A', '']].forEach(([key, label, setVal]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'seg-btn' + (state === key ? ' active' : '');
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      setAns(sheet, c.addr, setVal);
+      wrap.querySelectorAll('.seg-btn').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      markAnswered();
+    });
+    wrap.appendChild(b);
+  });
+  card.appendChild(wrap);
+}
+
+function renderCodedGroup(sheet, g, card, markAnswered) {
+  const legend = parseCodedLegend(g.instructions);
+  const codes = Object.keys(legend).map(Number).sort((a, b) => b - a);
+  const totalEl = document.createElement('div');
+  totalEl.className = 'coded-total muted';
+  function refreshTotal() {
+    const sum = g.choices.reduce((a, c) => a + (CODED_MIDPOINT[num(ans(sheet, c.addr))] || 0), 0);
+    totalEl.textContent = `Approx. implied total: ${sum.toFixed(0)}% (should be near 100%)`;
+    totalEl.classList.toggle('warn', Math.abs(sum - 100) > 15);
+  }
+  g.choices.forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'choice-row';
+    row.innerHTML = `<label>${escapeHtml(c.label || '')}</label>`;
+    const select = document.createElement('select');
+    codes.forEach(code => {
+      const opt = document.createElement('option');
+      opt.value = code;
+      opt.textContent = `${code} — ${legend[code]}`;
+      select.appendChild(opt);
+    });
+    const val = ans(sheet, c.addr);
+    select.value = (val === undefined || val === null || val === '') ? 0 : num(val);
+    select.addEventListener('change', () => {
+      setAns(sheet, c.addr, parseInt(select.value, 10));
+      row.classList.toggle('selected', num(select.value) !== 0);
+      markAnswered();
+      refreshTotal();
+    });
+    if (num(val) !== 0) row.classList.add('selected');
+    row.appendChild(select);
+    card.appendChild(row);
+  });
+  card.appendChild(totalEl);
+  refreshTotal();
 }
 
 // ---------- Stressor (S) form rendering ----------
