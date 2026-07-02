@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WESP-AC Field Assessment</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>WESP-AC <span class="ver">v3.4 · Nontidal</span></h1>
+      <div id="siteLabel" class="site-label">No site loaded</div>
+    </div>
+    <button id="menuBtn" class="icon-btn" aria-label="Menu">☰</button>
+  </header>
+
+  <nav id="tabbar" class="tabbar">
+    <button class="tab active" data-tab="site">Site</button>
+    <button class="tab" data-tab="OF">Office</button>
+    <button class="tab" data-tab="F">Field</button>
+    <button class="tab" data-tab="S">Stressors</button>
+    <button class="tab" data-tab="results">Results</button>
+  </nav>
+
+  <main id="content"></main>
+
+  <div id="sideMenu" class="side-menu hidden">
+    <h2>Assessments</h2>
+    <button id="newSiteBtn" class="btn btn-primary full">+ New Assessment</button>
+    <div id="siteList" class="site-list"></div>
+    <button id="exportBtn" class="btn full">Export current (JSON)</button>
+    <button id="closeMenuBtn" class="btn full">Close</button>
+  </div>
+  <div id="overlay" class="overlay hidden"></div>
+
+</div>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+}
+</script>
+
+</body>
+</html>
